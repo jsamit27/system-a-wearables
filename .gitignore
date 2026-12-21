@@ -1,3 +1,11 @@
+# ML artifacts & data (keep these in GCS instead)
+*.pt
+*.pth
+*.npz
+*.pkl
+.env
+
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
