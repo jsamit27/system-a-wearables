@@ -1,0 +1,65 @@
+name: Deploy System A to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: project-b1f054f4-e6c5-4f6e-8c9
+  REGION: us-central1
+  AR_REPO: wearables-repo
+  SERVICE_NAME: wearables-system-a
+  RUNTIME_SA: 308999700770-compute@developer.gserviceaccount.com
+  MODEL_URI: gs://wearables-system-a-weights-jsamit27/models/system_a/v1/system_a_cnn_best.pt
+  MODEL_VERSION: v1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: Build and push Docker image
+        run: |
+          IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/${SERVICE_NAME}:${GITHUB_SHA}"
+          docker build -f dockerfile -t "${IMAGE}" .
+          docker push "${IMAGE}"
+          echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "${SERVICE_NAME}" \
+            --image "${IMAGE}" \
+            --region "${REGION}" \
+            --platform managed \
+            --service-account "${RUNTIME_SA}" \
+            --set-env-vars "MODEL_URI=${MODEL_URI},MODEL_VERSION=${MODEL_VERSION}" \
+            --min-instances 0 \
+            --max-instances 1 \
+            --allow-unauthenticated \
+            --quiet
+
+      - name: Print service URL
+        run: |
+          gcloud run services describe "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --format='value(status.url)'
