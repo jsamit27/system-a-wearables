@@ -32,13 +32,19 @@ jobs:
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+        uses: actions/setup-gcloud@v2
 
       - name: Configure Docker for Artifact Registry
         run: |
-          echo "${{ steps.auth.outputs.access_token }}" | docker login -u oauth2accesstoken --password-stdin "https://${REGION}-docker.pkg.dev"
+          TOKEN="${{ steps.auth.outputs.access_token }}"
+          if [ -z "$TOKEN" ]; then
+            TOKEN="$(gcloud auth print-access-token)"
+          fi
+          echo "$TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${REGION}-docker.pkg.dev"
 
       - name: Build and push Docker image
         run: |
